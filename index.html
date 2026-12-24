@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Pulsar installeren</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="web/style.css">
+<link rel="apple-touch-icon" href="App/Assets.xcassets/AppIcon.appiconset/icon.png">
+<style>
+  .app { display: flex; align-items: center; gap: 16px; margin: 8px 0 14px; }
+  .app img { width: 92px; height: 92px; border-radius: 21px; flex: none; }
+  a.btn { display: grid; place-content: center; text-align: center; text-decoration: none; color: inherit; }
+  a.btn.main { min-height: 62px; font-size: 21px; color: #251006; }
+  a.btn:not([href]) { opacity: .45; }
+  main a:not(.btn) { color: var(--ice); }
+  ol { margin: 0; padding-left: 24px; } li { padding: 6px 0; }
+  .unit { padding-bottom: max(14px, env(safe-area-inset-bottom, 0px)); }
+</style>
+</head>
+<body>
+<div class="strap" aria-hidden="true"></div>
+<div class="unit">
+  <header><i class="screw" aria-hidden="true"></i><h1>Pulsar</h1><i class="screw" aria-hidden="true"></i></header>
+  <div class="glass"><main>
+    <div class="app"><img src="App/Assets.xcassets/AppIcon.appiconset/icon.png" alt=""><div><h2>Zet Pulsar op je iPhone</h2><p class="dim" id="state" role="status">Laatste versie wordt opgezocht…</p></div></div>
+    <a class="btn main" id="install">Installeer op deze iPhone</a>
+    <p class="dim" style="margin-top:8px">Werkt zodra AltStore op je iPhone staat. Dat doe je één keer, hieronder.</p>
+    <a class="btn" id="download">Download Pulsar.ipa</a>
+    <a class="btn" href="web/index.html">Bekijk eerst het voorbeeld</a>
+
+    <h3>Eén keer klaarzetten, op je pc</h3>
+    <ol>
+      <li>Installeer <a href="https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows">AltServer voor Windows</a> volgens hun uitleg.</li>
+      <li>Sluit je iPhone aan met een kabel. Klik op het AltServer-icoon naast de klok, kies Install AltStore en dan je iPhone.</li>
+      <li>Zet op je iPhone de Ontwikkelaarsmodus aan: Instellingen, Privacy en beveiliging.</li>
+      <li>Vertrouw je Apple-account: Instellingen, Algemeen, VPN en apparaatbeheer.</li>
+    </ol>
+    <h3>Daarna</h3>
+    <p>Open deze pagina op je iPhone en tik op de oranje knop. Laat AltStore de app-extensies behouden als het daarom vraagt, anders mis je de widget.</p>
+    <p class="dim" style="margin-top:10px">Met een gratis Apple-account verloopt de app na 7 dagen. Vernieuw hem op tijd in AltStore, met je pc aan en op dezelfde wifi. Je metingen blijven staan.</p>
+  </main></div>
+</div>
+<script>
+'use strict';
+{
+  // Op GitHub Pages staan eigenaar en repository in het adres: naam.github.io/repository/
+  const owner = (location.hostname.match(/^([a-z0-9-]+)\.github\.io$/i) || [])[1];
+  const repo = owner && (location.pathname.split('/').filter(p => p && p !== 'index.html')[0] || location.hostname);
+  const $ = id => document.getElementById(id), state = $('state');
+  if (!owner) state.textContent = 'De knoppen werken zodra deze pagina op GitHub staat.';
+  else fetch(`https://api.github.com/repos/${owner}/${repo}/releases/latest`).then(async r => {
+    if (r.status === 404) { state.textContent = 'De app wordt nog gebouwd. Kijk over een paar minuten opnieuw.'; return; }
+    if (r.ok) state.textContent = 'Versie van ' + new Date((await r.json()).published_at).toLocaleDateString('nl', { day: 'numeric', month: 'long', year: 'numeric' });
+    else state.textContent = 'Klaar om te installeren';
+    const file = `https://github.com/${owner}/${repo}/releases/latest/download/Pulsar.ipa`;
+    $('download').href = file;
+    $('install').href = 'altstore://install?url=' + file;
+  }).catch(() => { state.textContent = 'Geen verbinding. Laad de pagina opnieuw.'; });
+}
+</script>
+</body>
+</html>

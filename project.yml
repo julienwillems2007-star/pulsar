@@ -1,0 +1,80 @@
+# Bouwplan voor XcodeGen: "xcodegen" maakt hier Pulsar.xcodeproj van.
+name: Pulsar
+options:
+  bundleIdPrefix: app.pulsar
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  Pulsar:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: Shared
+      - path: web
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - target: PulsarWidget
+    scheme: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.pulsar.hartslag
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+    entitlements:
+      path: Pulsar.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+        com.apple.security.application-groups: [group.app.pulsar.hartslag]
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Pulsar
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: nl
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIBackgroundModes: [bluetooth-central]
+        ITSAppUsesNonExemptEncryption: false
+        NSBluetoothAlwaysUsageDescription: Pulsar verbindt met je hartslagband of horloge om je hartslag te meten.
+        NSHealthShareUsageDescription: Pulsar leest je hartslag en slaap om je dagen en nachten te tonen.
+        NSHealthUpdateUsageDescription: Pulsar bewaart metingen van je band in Gezondheid als je dat aanzet.
+  PulsarWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widget
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.pulsar.hartslag.widget
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+    entitlements:
+      path: PulsarWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.pulsar.hartslag]
+    info:
+      path: Widget-Info.plist
+      properties:
+        CFBundleDisplayName: Pulsar
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: nl
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
