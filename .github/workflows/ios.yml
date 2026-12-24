@@ -1,0 +1,36 @@
+# Bouwt Pulsar.ipa op een Mac van GitHub en zet hem klaar als download voor de installatiepagina.
+name: Bouw iPhone-app
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen
+      - name: Bouwen
+        run: >
+          xcodebuild -project Pulsar.xcodeproj -scheme Pulsar -configuration Release
+          -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build
+          CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO build
+      - name: Inpakken
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Pulsar.app Payload/
+          # tijdelijke handtekening, zodat de rechten (Gezondheid, gedeelde map) in de app staan voor het hertekenen
+          codesign --force --sign - --entitlements PulsarWidget.entitlements Payload/Pulsar.app/PlugIns/PulsarWidget.appex
+          codesign --force --sign - --entitlements Pulsar.entitlements Payload/Pulsar.app
+          zip -qry Pulsar.ipa Payload
+      - name: Klaarzetten als download
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "v1.0.${{ github.run_number }}" Pulsar.ipa --target "$GITHUB_SHA" --latest
+          --title "Pulsar 1.0 (${{ github.run_number }})" --notes "Installeren gaat via de installatiepagina."
