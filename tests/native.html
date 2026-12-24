@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="nl"><meta charset="utf-8"><title>Pulsar met nagebootste iPhone-kant</title>
+<body><script>
+// Doet alsof Swift aan de andere kant zit, zodat de hele route te testen is zonder iPhone.
+const files = {}, log = [];
+let queue = [];
+const nowMin = Math.floor(Date.now() / 60000);
+for (let i = 40; i > 0; i--) queue.push([nowMin - i, 70 + i % 5]);
+const emit = e => window.pulsarEvent && window.pulsarEvent(e);
+window.mock = { files, log, emit, queue: () => queue };
+window.webkit = { messageHandlers: { pulsar: { async postMessage(m) {
+  log.push(m.cmd);
+  if (m.cmd === 'load') return JSON.stringify(files);
+  if (m.cmd === 'save') files[m.name] = m.text;
+  if (m.cmd === 'pending') return JSON.stringify(queue);
+  if (m.cmd === 'ack') queue = queue.filter(q => q[0] > m.upTo);
+  if (m.cmd === 'widget') window.mock.widget = JSON.parse(m.data);
+  if (m.cmd === 'config') window.mock.config = m;
+  if (m.cmd === 'scan') setTimeout(() => emit({ type: 'found', id: 'A-1', name: 'Test <b>band</b>', rssi: -50 }), 30);
+  if (m.cmd === 'connect') setTimeout(() => { emit({ type: 'link', state: 'on', id: m.id, name: 'Testband' }); emit({ type: 'battery', level: 81 }); }, 30);
+  if (m.cmd === 'disconnect') emit({ type: 'link', state: 'off', name: 'Testband' });
+  if (m.cmd === 'healthSync') {
+    const d = new Date(), z = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 6, 30).getTime(), a = z - 7.5 * 3600000, hr = [];
+    for (let t = a - 8 * 3600000; t < z; t += 300000) hr.push([Math.floor(t / 60000), t < a ? 76 : 56]);
+    return JSON.stringify({ hr, sleep: [[a, a + 3 * 3600000, 1, 'Watch'], [a + 3 * 3600000, a + 5 * 3600000, 2, 'Watch'], [a + 5 * 3600000, z, 3, 'Watch']] });
+  }
+  return true;
+} } } };
+(async () => {
+  const doc = new DOMParser().parseFromString(await (await fetch('../web/index.html')).text(), 'text/html');
+  const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '../web/style.css'; document.head.append(css);
+  doc.querySelectorAll('script').forEach(s => s.remove());
+  document.body.append(...doc.body.childNodes);
+  for (const f of ['core', 'bridge', 'app']) await new Promise(ok => { const s = document.createElement('script'); s.src = '../web/' + f + '.js'; s.onload = ok; document.body.append(s); });
+
+  const wait = ms => new Promise(r => setTimeout(r, ms)), $ = s => document.querySelector(s), text = () => $('#screen').textContent, res = [];
+  const is = (name, ok) => res.push((ok ? 'ok    ' : 'FOUT  ') + name);
+  await wait(200);
+  is('achtergrondminuten opgeslagen', Object.keys(files).some(k => k.startsWith('day-')));
+  is('wachtrij pas daarna gewist', queue.length === 0 && log.indexOf('ack') > log.indexOf('save'));
+  is('geen voorbeelddata in de app', !text().includes('voorbeelddata'));
+  is('meldgrens doorgegeven', mock.config.limit > 60);
+  $('nav [data-go=link]').click(); $('[data-act=scan]').click(); await wait(100);
+  is('apparaat gevonden, naam veilig getoond', text().includes('Test <b>band</b>'));
+  $('[data-device]').click(); await wait(100);
+  is('verbonden met batterij', text().includes('Testband is verbonden') && text().includes('81%'));
+  is('band onthouden', JSON.parse(files.meta).lastDevice === 'A-1');
+  $('nav [data-go=puls]').click(); for (let i = 0; i < 8; i++) { emit({ type: 'hr', bpm: 100 + i }); await wait(15); }
+  is('live hartslag op de ring', $('#big').textContent === '107' && !!$('#liveChart'));
+  $('nav [data-go=link]').click(); $('[data-act=health]').click(); await wait(300);
+  is('Gezondheid gelezen', text().includes('Bijgewerkt om'));
+  $('nav [data-go=slaap]').click();
+  is('nacht van 7 u 30 uit het horloge', text().includes('7 u 30') && text().includes('Watch'));
+  $('nav [data-go=link]').click(); $('[data-act=health]').click(); await wait(300);
+  $('nav [data-go=slaap]').click();
+  const w = mock.widget;
+  is('widget: vorm klopt met Swift', w.ring.length === 72 && w.hot.length === 72 && w.ring.every(Number.isInteger) && w.sleep.every(x => x.length === 2 && x.every(Number.isInteger)));
+  is('widget: laatste meting en slaapscore', w.bpm === 71 && w.at === (nowMin - 1) * 60 && w.score > 0);
+  $('nav [data-go=link]').click(); $('[data-act=demoOn]').click(); $('nav [data-go=link]').click();
+  $('#f-goal').value = 7; $('#f-goal').dispatchEvent(new Event('change', { bubbles: true })); await wait(50);
+  is('widget: krijgt nooit voorbeelddata', mock.widget.bpm === 71 && mock.widget.at === w.at && text().includes('Sluit voorbeeld'));
+  $('[data-act=demoOff]').click(); $('nav [data-go=slaap]').click();
+  is('twee keer lezen telt niet dubbel', text().includes('7 u 30'));
+  $('nav [data-go=link]').click(); $('[data-act=unlink]').click(); await wait(50);
+  is('verbinding verbroken', text().includes('Zoek apparaten') && JSON.parse(files.meta).lastDevice === null);
+  window.results = res.join('\n');
+})().catch(e => window.results = 'FOUT ' + e.stack);
+</script></body></html>

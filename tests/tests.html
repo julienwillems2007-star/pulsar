@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="nl"><meta charset="utf-8"><title>Pulsar tests</title>
+<pre id="out"></pre>
+<script src="../web/core.js"></script>
+<script>
+const C = Core, lines = []; let bad = 0;
+const is = (name, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) bad++; lines.push((ok ? 'ok    ' : 'FOUT  ') + name + (ok ? '' : ' kreeg ' + JSON.stringify(got) + ', verwacht ' + JSON.stringify(want))); };
+const view = (...b) => new DataView(new Uint8Array(b).buffer);
+const set = { goal: 8, margin: 40, sleepMargin: 18 };
+const flat = (from, to, v, o = {}) => { for (let i = from; i < to; i++) o[i] = v; return o; };
+const K = '2026-03-10', P = '2026-03-09';
+
+is('hartslag 8 bit', C.parseHeartRate(view(0, 72)), 72);
+is('hartslag 16 bit', C.parseHeartRate(view(1, 180, 0)), 180);
+is('met huidcontact', C.parseHeartRate(view(6, 64)), 64);
+is('geen huidcontact', C.parseHeartRate(view(4, 72)), null);
+is('nul is geen meting', C.parseHeartRate(view(0, 0)), null);
+is('te kort pakket', C.parseHeartRate(view(0)), null);
+is('16 bit afgekapt', C.parseHeartRate(view(1, 72)), null);
+
+is('dag erbij over jaargrens', C.addDays('2026-12-31', 1), '2027-01-01');
+is('23:30 hoort bij de volgende nacht', C.nightKey(new Date(2026, 2, 9, 23, 30)), K);
+is('03:00 hoort bij dezelfde nacht', C.nightKey(new Date(2026, 2, 10, 3)), K);
+
+let d = C.newDay(); d.h = { 10: 60, 15: 62, 40: 70 };
+let s = C.series(d);
+is('gat van 5 min wordt gevuld', s[13], 60);
+is('groot gat blijft leeg', s[30], 0);
+is('niets na de laatste meting', s[41], 0);
+d.b[15] = 90;
+is('band gaat voor op Gezondheid', C.series(d)[15], 90);
+
+d = C.newDay(); flat(0, 60, 80, d.b); flat(60, 90, 55, d.b); flat(90, 200, 85, d.b);
+is('rusthartslag', C.resting(C.series(d)), 55);
+is('te weinig data, geen rusthartslag', C.resting(C.series(C.newDay())), null);
+
+d = C.newDay(); flat(600, 900, 60, d.b); flat(700, 710, 120, d.b); flat(800, 802, 130, d.b);
+let e = C.elevations({ [K]: d }, K, { rest: 60, margin: 40, sleepMargin: 18 });
+is('een verhoging van 10 min, korte piek telt niet', e.map(x => [x.start, x.end, x.peak, x.avg]), [[700, 710, 120, 120]]);
+
+// nacht 23:00-07:00 in de hartslag, wakker 77, slapend 55
+const days = { [P]: C.newDay(), [K]: C.newDay() };
+flat(480, 1380, 77, days[P].b); flat(1380, 1440, 55, days[P].b);
+flat(0, 420, 55, days[K].b); flat(420, 720, 78, days[K].b); flat(180, 188, 90, days[K].b);
+let n = C.night(days, K, 8);
+is('geschatte nacht: bron', n.kind, 'hr');
+is('geschatte start binnen 15 min', Math.abs(n.start - C.timeAt(K, -60)) <= 15 * C.MIN, true);
+is('geschat einde binnen 15 min', Math.abs(n.end - C.timeAt(K, 420)) <= 15 * C.MIN, true);
+let sum = C.summary(days, K, set);
+is('verhoging in de slaap of er net wakker van', sum.el.length, 1);
+is('alleen overdag gedragen geeft geen nacht', C.night({ [K]: Object.assign(C.newDay(), { b: flat(420, 1000, 60) }) }, K, 8), null);
+is('avond op de bank is geen nacht', C.night({ [P]: Object.assign(C.newDay(), { b: flat(1200, 1430, 60) }) }, K, 8), null);
+
+const t = m => C.timeAt(K, m);
+days[K].sl = [[t(-60), t(420), 4, 'iPhone'], [t(-60), t(60), 1, 'Watch'], [t(60), t(120), 2, 'Watch'], [t(120), t(130), 0, 'Watch'], [t(130), t(400), 3, 'Watch'], [t(800), t(830), 1, 'Watch']];
+n = C.night(days, K, 8);
+is('bron met fasen wint, dutje telt niet mee', [n.source, n.asleep, n.awake, n.deep, n.rem], ['Watch', 450, 10, 60, 270]);
+is('score tussen 0 en 100', n.score > 80 && n.score <= 100, true);
+days[K].sl = []; days[K].m = [[t(-30), t(400)]];
+n = C.night(days, K, 8);
+is('slaapknop bepaalt begin en einde', [n.kind, n.start, n.end], ['manual', t(-30), t(400)]);
+
+const demo = C.demo(new Date(2026, 2, 10, 14, 0).getTime(), 34);
+is('voorbeeld: 35 dagen', Object.keys(demo).length, 35);
+sum = C.summary(demo, K, set);
+is('voorbeeld: niets in de toekomst', sum.s.slice(840).some(Boolean), false);
+is('voorbeeld: nacht aanwezig', !!sum.night && sum.night.staged, true);
+
+out.textContent = lines.join('\n') + '\n\n' + (bad ? bad + ' FOUT' : 'ALLES GOED') + ' (' + lines.length + ' tests)';
+</script></html>
